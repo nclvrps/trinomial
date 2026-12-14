@@ -396,6 +396,10 @@ consistent from 40 to 55.)
   - R is set by the small degrees. An irreducible whose root β has order e divides x^r + x^s + 1 exactly when s ≡ t (mod e), with β^t = 1 + β^r, if 1 + β^r is a power of β; otherwise it never divides one.
   - These residue classes reproduce the probdist counts exactly for every degree ≤ 20 and all ten exponents.
   - 16/9 is 1.2 standard errors from the estimate, and nothing in this structure singles it out.
+- **C settled** (2026-12-11; `docs/research/REPORT_round18.md` in the repository).
+  - The exact shares are now computed to k = 28. With them as the anchor, the data of 16 exponents give R(40) = 3.1712 ± 0.0003, flat to k = 55.
+  - So **C = 1.7805 ± 0.0002, not 16/9**: 16/9 lies 16 standard errors below.
+  - The 1.7784 above fitted one C from k = 24, where R still rises by 0.1% to k = 40. The estimates below are unchanged at this precision: R ≈ 3.17.
 
 **How many primitive trinomials to expect.** For r = 136279841, a Mersenne exponent, irreducible and primitive are the same thing.
 - **The survivors are 3.17× what a random polynomial would give.** After d=54 they are 3.266% of all s ≤ r/2. A random polynomial would be free of factors of degree ≤ 54 with probability ∏_{k ≤ 54} (1 − 2^−k)^I(k) = 1.030%.
@@ -504,6 +508,8 @@ The header comment of `coarse_sieve.cu` is the detailed reference. This section 
 | `--no-tune`, `--retune` | skip the tuner; tune again on resume |
 | `--watchdog-mins <N>` | exit with status 3 after N minutes without progress (default 30) |
 | `--no-cert`, `--no-survivors` | skip an output file |
+| `--probdist` | also write `<prefix>.probdist`, "d count" per degree (1.1, §11) |
+| `--cert-order s\|poly` | the cert's lines by s (default) or by factor (1.1, §11) |
 | `COARSE_SYNC=auto\|block\|poll` | how the host waits for chunks (auto: poll under WSL2) |
 | `COARSE_METHOD=tower\|cubic\|rr\|ph`, `COARSE_PIPE=0\|1\|2` | force an engine or a loop order (the tuner then times only those) |
 
@@ -629,6 +635,7 @@ d=55 leaves ~2.19 million s.
 | 8 | 10-28 | the watchdog and lock-file notes; the grouped loop order and TP-global as candidates; table reads past L1; the phase-timing build | d=52 on a T4 for $1.98; profiles showed local-memory traffic as the main wait |
 | 9 | 10-29 | the cubic tower; round 9's loop order; the grouped order rewritten (rolled, fill parked); g^u's planes three steps ahead; the inversion check; prefetches (undone in 10) | d=41-45 4-14% faster; d=53 12%; d=54 in 30.4 h |
 | 10 | 11-01 | `--load`; re-tuning on resume, with the tuning record; repeated tuner timings; polling by default under WSL2, in rounds of 8; prefetches off; ns/class on the done line | robustness and a free CPU core under WSL2 |
+| 1.1 | 12-11 | `--probdist`, `--cert-order poly` (§11; with tsfactor round 18) | statistics runs without the big files; certs that compress better |
 
 **From round 2's 5.9 h to round 9's ~26 min (estimated from its tune line), d=47 sped up ~13×**:
 - the tables instead of buckets;
@@ -663,6 +670,66 @@ At d=44, round 4's 669 s became 150 s.
 The kit's README says how to rebuild the workspace (`./setup.sh`) and check it (`bash tests/regress.sh`). In a workspace without CUDA, nvcc comes from pip; the README has the line.
 
 Thank you for all the careful testing, round after round. The logs, the checksums and your d=53 correction made this work.
+
+## 11. Version 1.1 (2026-12-11)
+
+Two options, from Gord's message of 2026-12-11; the sieve is unchanged.
+
+**`--probdist`** writes `<prefix>.probdist` beside the other outputs: one
+line "d count" per degree of the run, the number of s whose least factor
+has degree d.
+- It is the format of Gord's `<r>.probdist` files: a run from degree 2
+  writes "0 0" first (d = 0 counts primitive trinomials there, and none is
+  known here).
+- The survivors are floor(r/2) minus the sum.
+- A run from D1 > 2 writes its own degrees only, so the files of
+  consecutive runs concatenate into one.
+- With `--no-cert --no-survivors` it is the only output: a statistics run
+  writes a few hundred bytes instead of gigabytes (r = 999999937 to degree
+  40: 7.5 GB of cert and 240 MB of survivors otherwise).
+
+**`--cert-order poly`** writes the cert sorted by factor: degree, then the
+polynomial's hex, then s.
+- This is `LC_ALL=C sort -t' ' -k2,2n -k3,3 -k1,1n`, since within a degree
+  every mask has the same number of hex digits.
+- Such a file compresses much better (Gord: Brent's i74207281.log-ext,
+  277 MB as .gz, 155 MB as .xz in this order).
+- Certs of consecutive runs still concatenate, since each run's degrees
+  follow the previous run's.
+- check-ntl takes the lines in any order.
+- The default stays by s: the regression compares certs byte for byte
+  with s-ordered oracles.
+
+How the poly order is written, since best[] is indexed by s:
+- the lines are gathered at most 2^24 (key, s) pairs per pass over best[]
+  (256 MB) and sorted;
+- a degree with more than 2^24 lines (only the small ones, which have few
+  polynomials) is first counted by polynomial, then gathered polynomial by
+  polynomial;
+- a polynomial with more than 2^24 lines (degree 2 alone: a third of all
+  s) is streamed in a pass of its own.
+
+So the cost is about (lines)/2^24 passes over best[] whatever r is, ~30 at
+r = 1e9: seconds to a minute.
+
+**The test:** `tests/probdist_test.sh [COARSE_SIEVE]` (the emulated build by
+default; `make emul-coarse_sieve` in `src/`). For r = 9689 and 44497,
+degrees 2-16, it checks:
+- the poly order against `sort`, also with `COARSE_TEST_CERT_BIG=50`, which
+  sends every degree through the per-polynomial path;
+- the probdist against the cert's histogram, and the survivors against
+  floor(r/2) minus its sum;
+- that the files of runs 2-9 and 10-16 concatenate to those of 2-16.
+
+A further check of the poly order at r = 3021377, degrees 2-22 (1.39
+million lines, mixed batches with the threshold at 20000), matched `sort`.
+
+**Statistics without Mersenne exponents.** The least-degree statistics
+depend on r only through r mod the orders of the small factors, and every
+prime r that divides no 2^d - 1 (d ≤ 55) gives the same limit law. A
+statistics run can take any such r. The work per degree is independent of
+r (§5), so the largest r that fits gives the most trinomials per GPU-hour.
+See the round-18 research report.
 
 Sources:
 - [R. P. Brent, table of primitive trinomials of Mersenne exponent degree](https://maths-people.anu.edu.au/brent/ftp/trinom/table.txt) (the counts in §4)

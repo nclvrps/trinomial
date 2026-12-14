@@ -1,0 +1,17 @@
+$ ./src/build_emul/coarse_sieve --version
+coarse_sieve 1.1
+$ bash tests/probdist_test.sh
+PASS  r=9689: --cert-order poly == sort -k2,2n -k3,3 -k1,1n (4327 lines)
+PASS  r=9689: ... also by polynomials, 50 lines a pass (COARSE_TEST_CERT_BIG=50)
+PASS  r=9689: --probdist == the cert's histogram
+PASS  r=9689: floor(r/2) - sum = the survivors (517)
+PASS  r=9689: certs of 2-9 and 10-16 concatenate to 2-16's
+PASS  r=9689: their probdists concatenate to 2-16's
+PASS  r=44497: --cert-order poly == sort -k2,2n -k3,3 -k1,1n (19917 lines)
+PASS  r=44497: ... also by polynomials, 50 lines a pass (COARSE_TEST_CERT_BIG=50)
+PASS  r=44497: --probdist == the cert's histogram
+PASS  r=44497: floor(r/2) - sum = the survivors (2331)
+PASS  r=44497: certs of 2-9 and 10-16 concatenate to 2-16's
+PASS  r=44497: their probdists concatenate to 2-16's
+PASS  --cert-order bogus refused
+probdist_test: all PASS

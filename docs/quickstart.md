@@ -62,11 +62,14 @@ The factor lines in `cpu.results.txt` are skipped. Each `s u279` line is
 scanned from 280 up to its factor (or to the Swan bound r/3). No `-u` is
 needed because every line carries its degree.
 
-tsfactor_gpu works on several survivors at once (version 1.4: four if they
-leave 1 GB of the GPU's memory free, else three if they do, else two, else
-one; `--workers N` chooses).  On an 8 GB card that is three; four fit
-there too, and were 10% faster in one test, if the desktop needs little
-GPU memory.  The workers take turns: one scans on the GPU while the
+tsfactor_gpu works on several survivors at once (four if they leave 1 GB
+of the GPU's memory free, else three if they do, else two, else one;
+`--workers N` chooses).  The block size m is lowered for that if it costs
+at most 5% per degree.  On an 8 GB card that is four at m = 34 instead of
+42 (version 1.5; 1.4 went back to m = 42, leaving less than 1 GB), about
+3% slower per degree each, and four were 10% faster than three in one
+test.  `--workers 4` runs them at the largest m that fits, leaving less
+free.  The workers take turns: one scans on the GPU while the
 others wait for their gcds on the CPU, so the GPU is not idle during gcds.
 Each worker needs its own GPU memory, about 1.7 GB at r = 136279841.
 The memory is checked once, before the workers start, and a `--workers N`
@@ -89,11 +92,23 @@ finishes first (up to a minute), and Ctrl-C a second time exits at once.
 Run the same command again and it skips everything already in its results
 file and resumes the checkpointed survivors first.
 
+A run in the background or under `nohup` stops the same way with
+`kill -INT <pid>` (or plain `kill <pid>`). With several workers, signal
+the parent: the PID the shell printed when the run started (`$!`), or
+the oldest of them, `pgrep -o tsfactor_gpu`. It passes the stop on to its workers,
+and a second `kill -INT` ends them all at once (from version 1.5; before,
+the workers kept running).
+
 * **Long runs:** a survivor can take days. That is normal, and a factor
   of very high degree is worth having (the record is d = 19865299 for
   r = 74207281 and s=9788851).
 * **Skipping a survivor:** leave it out of the list or the `--range`. Its
-  checkpoint is kept for later, and the program says so.
+  checkpoint is kept for later, and the program says so.  When the list is
+  a big shared file, a line `s 2 p5` in your results file does it too
+  (Gord's trick): the programs take s as done, and since p5 = x² + 1 =
+  (x + 1)² never divides a trinomial, check-ntl stops at that line with an
+  error, so it can never pass for a result.  Remove such lines
+  (`grep -v ' 2 p5$'`) before checking or handing on the file.
 * **Keeping a log:** `./tsfactor_gpu ... 2>&1 | tee -i -a gpu.log`.  The
   `-i` keeps tee running through the Ctrl-C, so the log gets the wind-down
   too (checkpoints written, the summary).  Without it the log ends at the

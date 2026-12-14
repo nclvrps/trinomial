@@ -76,13 +76,14 @@ Some code may have been inspired by:
 #include <sys/stat.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <poll.h>
 
 // Version.  The fingerprint of a tuning record starts with this, so a
 // checkpoint tuned by another round is re-tuned when resumed.
-#define TS_ROUND 17
-#define TS_ROUND_STR "round 17"
+#define TS_ROUND 18
+#define TS_ROUND_STR "round 18"
 
 // ---------------------------------------------------------------------------
 // error checking: configuration, event log, statistics, fault injection
@@ -1088,6 +1089,7 @@ static bool load_ckps(const std::string &base, CkptHdr &H,
 // again if not.
 static int g_prefix_lock_fd = -1;
 static std::string g_prefix_lock_path;
+static char g_prefix_lock_cpath[4096];  // the same, for a signal handler
 static void unlock_prefix();
 static bool lock_prefix(const std::string &prefix) {
     std::string p = prefix + ".lock";
@@ -1116,6 +1118,7 @@ static bool lock_prefix(const std::string &prefix) {
     if (ftruncate(fd, 0) == 0 && write(fd, buf, (size_t)n) == n) {}
     g_prefix_lock_fd = fd;
     g_prefix_lock_path = p;
+    snprintf(g_prefix_lock_cpath, sizeof g_prefix_lock_cpath, "%s", p.c_str());
     static bool at_exit = false;
     if (!at_exit) { at_exit = true; atexit(unlock_prefix); }
     return true;
@@ -1333,7 +1336,14 @@ struct QSched {
 // exit.  Round 14: a second SIGINT (Ctrl-C again) exits at once; the last
 // checkpoint written stands.  Only SIGINT counts twice, so the SIGTERM a
 // --workers parent sends its workers after a Ctrl-C does not cut them short.
+// Round 18: a --workers parent passes a stop on to its workers itself (see
+// its wait loop), and on a second SIGINT ends them too (SIGKILL: a signal to
+// the parent alone, as "kill -INT PID" for a run under nohup, used to leave
+// them running, Gord's R13 step 5); its pids are in g_kids.  A process that
+// holds the prefix lock removes the lock file before it goes.
 static volatile sig_atomic_t g_stop = 0, g_sigint = 0;
+static volatile pid_t g_kids[256];      // a --workers parent's live workers
+static volatile sig_atomic_t g_nkids = 0;
 static void on_signal(int sig) {
     if (sig == SIGINT) {
         if (g_sigint) {
@@ -1341,6 +1351,13 @@ static void on_signal(int sig) {
                                     "last checkpoint written stands)\n";
             ssize_t w = write(2, m, sizeof m - 1);
             (void)w;
+            if (!g_worker) {
+                for (int i = 0; i < g_nkids; i++)
+                    if (g_kids[i] > 0) kill(g_kids[i], SIGKILL);
+                if (!g_worker_unlock_guard && g_prefix_lock_fd >= 0 &&
+                    g_prefix_lock_cpath[0])
+                    unlink(g_prefix_lock_cpath);
+            }
             _exit(130);
         }
         g_sigint = 1;
@@ -1519,6 +1536,7 @@ struct SParams {
     double ckpt_secs = 15 * 60.0;
     long die_after_blocks = -1;   // test hook: simulate SIGTERM
     long stall_after_blocks = -1; // test hook (round 15): hang, for the watchdog
+    bool stall_deaf = false;      // test hook (round 18): ... deaf to g_stop
     double slow_window = 120;     // slow_check's window (s); test hook
     long die_in_fine = -1;        // test hook: SIGTERM inside localize
     // error checking: after an interval at least this long, download the
@@ -2801,7 +2819,7 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
                 goto ec_retry;
             if (P.stall_after_blocks >= 0 &&
                 --((SParams &)P).stall_after_blocks < 0)
-                while (!g_stop) {                // test hook: a hang
+                while (!g_stop || P.stall_deaf) { // test hook: a hang
                     struct timespec ts = {0, 100000000L};
                     nanosleep(&ts, nullptr);
                 }
@@ -4402,8 +4420,9 @@ static void ts_usage(TsPlatform &PL, int status = 1) {
         "                  m=44).  Default (auto): 4 if they leave 1 GB of the\n"
         "                  GPU's memory free (and the CPU has 8 threads or\n"
         "                  more), else 3 if they do, else 2, else 1, and no\n"
-        "                  more than there are survivors.  More than fit are\n"
-        "                  refused\n"
+        "                  more than there are survivors; m is lowered for\n"
+        "                  that if it costs at most 5%% per degree.  More than\n"
+        "                  fit are refused\n"
         "  --no-gpu-turns  GPU workers use the GPU at the same time\n"
         "  --watchdog-mins N   stop (exit status 3) after N minutes without\n"
         "                  progress on a survivor (default 60; 0 = off)\n"
@@ -5038,6 +5057,10 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             P.die_after_blocks = atol(need("--die-after-blocks"));
         else if (a == "--test-stall-after-blocks")       // round 15 hooks
             P.stall_after_blocks = atol(need("--test-stall-after-blocks"));
+        else if (a == "--test-hang-after-blocks") {      // round 18: one
+            P.stall_after_blocks = atol(need("--test-hang-after-blocks"));
+            P.stall_deaf = true;          // that no stop ends (a stuck GPU)
+        }
         else if (a == "--test-slow-window")
             P.slow_window = atof(need("--test-slow-window"));
         else if (a == "--no-ec") g_ec.on = false;
@@ -6018,17 +6041,30 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             }
             exit(1);
         }
-        // the m each device's workers start with, and the budget's line
+        // the m each device's workers start with, and the budget's line.
+        // Round 18: auto admitted a 3rd or 4th worker only where they leave
+        // 1 GB free, at an m within 5% of the tuned cost; the run now keeps
+        // that m, so it does leave the 1 GB.  Round 17 then went back to
+        // the largest m that fit with 256 MB kept free: Gord's R13, 4
+        // workers at m=42 that leave ~729 MB by the budget, where round 17
+        // meant 3 (4 at m=34 leave ~1250 MB, ~2.7% slower per degree).
+        // --workers 4 still runs at the largest m that fits.
+        const int ndev = devs.empty() ? 1 : (int)devs.size();
+        const bool room1g = w_auto && workers > 2 * ndev;
+        if (room1g) head = 1024.0 * 1048576;
         for (DevTune &d : dtune) {
             const int nd = share(d.dev, workers);
             if (nd < 1 || d.free_b == 0) continue;
             const int mm = fit(d, nd, true);
             if (workers > 1 && mm && mm < d.m)
-                fprintf(stderr, "note: m=%d instead of %d%s, so that %d "
-                        "workers fit in the GPU's memory (~%.1f%% slower per "
-                        "degree)\n", mm, d.m, devs.size() > 1 ?
+                fprintf(stderr, "note: m=%d instead of %d%s (~%.1f%% slower "
+                        "per degree), so that %d workers %s\n", mm, d.m,
+                        devs.size() > 1 ?
                         (" on device " + std::to_string(d.dev)).c_str() : "",
-                        nd, 100 * (cost(d, mm) / cost(d, d.m) - 1));
+                        100 * (cost(d, mm) / cost(d, d.m) - 1), nd,
+                        room1g ? "leave 1 GB of the GPU's memory free "
+                        "(--workers N: the largest m that fits)"
+                        : "fit in the GPU's memory");
             if (workers > 1 && mm) {
                 d.m = mm;
                 fprintf(stderr, "GPU memory%s: ~%.0f of %.0f MB free; %d "
@@ -6138,15 +6174,20 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             // the parent: hand out survivors until the work runs out
             close(sp[1]);
             if (dev_up) G.fini();          // the workers have their copies
-            bool fatal = false, stopped = false;
+            for (size_t i = 0; i < kids.size() && i < 256; i++)
+                g_kids[i] = kids[i];       // for a second interrupt
+            g_nkids = (int)std::min(kids.size(), (size_t)256);
+            bool fatal = false, stopped = false, nochild = false;
             int alive = workers, nsetup_fail = 0;
             bool iofail = false;
             auto reap = [&](bool block) {
                 int st;
-                pid_t pid;
+                pid_t pid = 0;
                 while (alive > 0 &&
                        (pid = waitpid(-1, &st, block ? 0 : WNOHANG)) > 0) {
                     alive--;
+                    for (int i = 0; i < g_nkids; i++)
+                        if (g_kids[i] == pid) g_kids[i] = 0;
                     if (WIFEXITED(st) && WEXITSTATUS(st) == 3) fatal = true;
                     else if (WIFEXITED(st) && WEXITSTATUS(st) == 1)
                         fatal = iofail = true;     // cannot write results
@@ -6164,7 +6205,32 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                         fprintf(stderr, "worker process %d ended abnormally "
                                 "(status %d)\n", (int)pid, st);
                 }
+                if (alive > 0 && pid < 0 && errno == ECHILD) nochild = true;
             };
+            // Round 18: a stop is passed on to the workers whenever the
+            // parent sees it (its own signal: SIGINT, SIGTERM, a hangup, a
+            // closed output; a worker that stopped for one of those; a fatal
+            // exit), once.  Before, only a stop seen while it was still
+            // handing out survivors was; once they had all been handed out
+            // (211 fit in the socket at once) it just waited, so "kill -INT"
+            // to the parent of a run under nohup reached no worker.  The
+            // waits below therefore wake every 250 ms, signal or not.
+            bool told = false;
+            auto tell = [&]() {
+                if (told) return;
+                told = true;
+                if (g_stop && !fatal && alive > 0)
+                    fprintf(stderr, "[interrupt: passed on to the %d "
+                            "worker(s) still running; each finishes the gcd "
+                            "or block in progress and writes its checkpoint "
+                            "(Ctrl-C again ends them at once)]\n", alive);
+                for (int i = 0; i < g_nkids; i++)
+                    if (g_kids[i] > 0) kill(g_kids[i], SIGTERM);
+            };
+            {
+                struct timeval tv = {0, 250000};
+                setsockopt(sp[0], SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+            }
             u64 sv, sk;
             while (!fatal && !g_stop && next_item(sv, sk) == 1) {
                 WorkRec rec = {sv, sk};
@@ -6172,7 +6238,8 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                     if (send(sp[0], &rec, sizeof rec, MSG_NOSIGNAL) ==
                         (ssize_t)sizeof rec)
                         break;
-                    if (errno != EINTR) { stopped = true; break; }
+                    if (errno != EINTR && errno != EAGAIN &&
+                        errno != EWOULDBLOCK) { stopped = true; break; }
                     if (g_child_exit) { g_child_exit = 0; reap(false); }
                     if (g_stop || fatal) { stopped = true; break; }
                 }
@@ -6180,11 +6247,12 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                 if (g_child_exit) { g_child_exit = 0; reap(false); }
             }
             close(sp[0]);                  // no more work: workers finish
-            if (g_stop || fatal)
-                for (pid_t k : kids) kill(k, SIGTERM);
-            while (alive > 0) {
-                reap(true);
-                if (alive > 0 && errno == ECHILD) break;
+            while (alive > 0 && !nochild) {
+                if (g_stop || fatal) tell();
+                reap(false);
+                if (alive == 0 || nochild) break;
+                struct timespec ts = {0, 250000000L};
+                nanosleep(&ts, nullptr);   // a signal ends it early
             }
             if (nsetup_fail == workers) {
                 fprintf(stderr, "ERROR: no worker could set up its GPU (see "

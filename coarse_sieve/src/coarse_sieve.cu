@@ -30,6 +30,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //                           concatenate into a full record)
 //   <prefix>.survivors.txt  the s with no factor of degree <= the run's top
 //                           degree: the next run's --load seed
+//   <prefix>.probdist       (--probdist, 1.1) "d count" per degree: how many
+//                           s have their least factor at degree d
 //
 // USAGE
 //   coarse_sieve <r> <degrees> <out_prefix> [options]
@@ -45,6 +47,9 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //                             (round 10; before: --load-survivors, still
 //                             accepted)
 //     --no-cert, --no-survivors   skip that output file
+//     --cert-order s|poly     the cert by s (default) or by factor: degree,
+//                             polynomial, s (1.1; compresses better)
+//     --probdist              also write <out_prefix>.probdist (1.1)
 //     --checkpoint <f>        checkpoint file (default <out_prefix>.ckpt)
 //     --checkpoint-mins <N>   save every N minutes (default 15; 0: on signals
 //                             only)
@@ -332,6 +337,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include <cctype>
 #include <algorithm>
 #include <vector>
+#include <unordered_map>
 #include <string>
 #include <chrono>
 #include <csignal>
@@ -4488,7 +4494,8 @@ static int selftest_main(const char *engine) {
 
 // the release version (a string); 1.0: the first release (2026-11-30);
 // 1.0.1: --version and --help before the WSL2 note (2026-12-01)
-#define COARSE_SIEVE_VERSION "1.0.1"
+// 1.1: --probdist, --cert-order poly (2026-12-11)
+#define COARSE_SIEVE_VERSION "1.1"
 
 static void usage(const char *prog) {
     fprintf(stderr,
@@ -4502,6 +4509,14 @@ static void usage(const char *prog) {
         "  --load <file>          the seed: survivors of the run through D1-1\n"
         "  --no-cert              do not write <out_prefix>.found.cert\n"
         "  --no-survivors         do not write <out_prefix>.survivors.txt\n"
+        "  --cert-order s|poly    the cert's line order: by s (default), or by\n"
+        "                         the factor -- degree, then polynomial, then s,\n"
+        "                         as sort -t' ' -k2,2n -k3,3 -k1,1n (compresses\n"
+        "                         better; consecutive runs' certs concatenate)\n"
+        "  --probdist             write <out_prefix>.probdist: \"d count\" for\n"
+        "                         each degree of the run, the number of s whose\n"
+        "                         least factor has degree d (a run from 2 starts\n"
+        "                         with \"0 0\"; survivors are floor(r/2) - the sum)\n"
         "  --checkpoint <file>    checkpoint file (default <out_prefix>.ckpt); the\n"
         "                         same command continues from it after any stop\n"
         "  --checkpoint-mins <N>  save every N minutes (default %d; 0 = on signals\n"
@@ -4516,8 +4531,9 @@ static void usage(const char *prog) {
         "                         minutes, e.g. a hung GPU (default %d; 0 = off)\n"
         "examples:\n"
         "  %s 136279841 2-46 out2-46\n"
-        "  %s 136279841 47 out47 --load out2-46.survivors.txt\n",
-        prog, prog, prog, CKPT_DEFAULT_MINS, WD_DEFAULT_MINS, prog, prog);
+        "  %s 136279841 47 out47 --load out2-46.survivors.txt\n"
+        "  %s 999999937 2-40 999999937 --probdist --no-cert --no-survivors\n",
+        prog, prog, prog, CKPT_DEFAULT_MINS, WD_DEFAULT_MINS, prog, prog, prog);
 }
 
 // "D" or "D1-D2", 2 <= D1 <= D2 <= KEY_MAX_DEGREE
@@ -4645,6 +4661,7 @@ int main(int argc, char **argv) {
     }
 
     bool write_survivors = true, write_cert = true;
+    bool write_probdist = false, cert_poly = false;   // 1.1
     const char *ckpt_path = nullptr, *loadsurv_path = nullptr;
     int want_gpus = 0;                           // 0 = use every device
     bool no_ckpt = false, fresh = false;
@@ -4653,6 +4670,16 @@ int main(int argc, char **argv) {
         const bool more = a + 1 < argc;
         if (!strcmp(argv[a], "--no-cert")) write_cert = false;
         else if (!strcmp(argv[a], "--no-survivors")) write_survivors = false;
+        else if (!strcmp(argv[a], "--probdist")) write_probdist = true;
+        else if (!strcmp(argv[a], "--cert-order") && more) {
+            const char *o = argv[++a];
+            if (!strcmp(o, "poly")) cert_poly = true;
+            else if (!strcmp(o, "s")) cert_poly = false;
+            else {
+                fprintf(stderr, "--cert-order %s: expected s or poly\n", o);
+                return 1;
+            }
+        }
         else if ((!strcmp(argv[a], "--load") || !strcmp(argv[a], "--load-survivors")) && more)
             loadsurv_path = argv[++a];       // (round 10: --load; the old name too)
         else if (!strcmp(argv[a], "--checkpoint") && more) ckpt_path = argv[++a];
@@ -4868,8 +4895,14 @@ int main(int argc, char **argv) {
                 "any) is kept.  Exit status 2.\n", reached, d_hi, reached);
 
     char path[1100];
-    u64 nsurv = 0;
-    for (u64 s = 1; s <= smax; s++) nsurv += best[s] == ~0ULL;
+    u64 nsurv = 0, nbelow = 0;
+    std::vector<u64> ndeg(KEY_MAX_DEGREE + 1, 0);   // s per least degree
+    for (u64 s = 1; s <= smax; s++) {
+        const ull b = best[s];
+        if (b == ~0ULL) nsurv++;
+        else if (b == 0ULL) nbelow++;        // the seed's: below d_lo
+        else ndeg[key_degree(b)]++;
+    }
     if (write_survivors) {
         snprintf(path, sizeof path, "%s.survivors.txt", prefix);
         FILE *fs = fopen(path, "w");
@@ -4892,15 +4925,104 @@ int main(int argc, char **argv) {
         FILE *fc = fopen(path, "w");
         if (!fc) { perror(path); return 1; }
         u64 ncert = 0;
-        for (u64 s = 1; s <= smax; s++) {
-            const ull b = best[s];
-            if (b == ~0ULL || b == 0ULL) continue;
+        auto line = [&](u64 s, ull b) {
             fprintf(fc, "%" PRIu64 " %u p%" PRIx64 "\n", s,
                     (unsigned)key_degree(b), key_mask(b));
             ncert++;
+        };
+        if (!cert_poly) {
+            for (u64 s = 1; s <= smax; s++) {
+                const ull b = best[s];
+                if (b == ~0ULL || b == 0ULL) continue;
+                line(s, b);
+            }
+        } else {
+            // 1.1, --cert-order poly (Gord): by key -- degree, then mask,
+            // which is sort -k2,2n -k3,3 on "s d p<hex>" (a degree's masks
+            // have one length) -- then by s.  best[] is indexed by s, so the
+            // lines are gathered at most BIG (key, s) pairs per pass over
+            // best[] and sorted: a group of degrees per pass where they fit.
+            // A degree with more than BIG lines (the small ones: degree 2 is
+            // a third of all s, with one polynomial) goes by its polynomials
+            // instead, counted in a first pass (few: a degree has that many
+            // lines only where I(d) is small): consecutive ones gathered up
+            // to BIG lines a pass, and one with more than BIG lines streamed
+            // in a pass of its own.  About ndeg/BIG passes, whatever r.
+            u64 BIG = 1ull << 24;                // 16M pairs, 256 MB
+            if (const char *e = getenv("COARSE_TEST_CERT_BIG"))   // tests
+                BIG = strtoull(e, nullptr, 10);
+            std::vector<std::pair<ull, u64>> v;
+            auto gather = [&](ull lo, ull hi, u64 n) {   // keys in [lo, hi)
+                v.clear();
+                v.reserve(n);
+                for (u64 s = 1; s <= smax; s++) {
+                    const ull b = best[s];
+                    if (b != ~0ULL && b != 0ULL && b >= lo && b < hi)
+                        v.emplace_back(b, s);
+                }
+                std::sort(v.begin(), v.end());
+                for (const auto &x : v) line(x.second, x.first);
+            };
+            int d = d_lo;
+            while (d <= reached) {
+                if (ndeg[d] > BIG) {
+                    std::unordered_map<ull, u64> cnt;   // polynomial -> lines
+                    for (u64 s = 1; s <= smax; s++) {
+                        const ull b = best[s];
+                        if (b != ~0ULL && b != 0ULL && key_degree(b) == d)
+                            cnt[b]++;
+                    }
+                    std::vector<std::pair<ull, u64>> keys(cnt.begin(), cnt.end());
+                    std::sort(keys.begin(), keys.end());
+                    for (size_t i = 0; i < keys.size(); ) {
+                        if (keys[i].second > BIG) {     // one polynomial
+                            const ull k = keys[i++].first;
+                            for (u64 s = 1; s <= smax; s++)
+                                if (best[s] == k) line(s, k);
+                            continue;
+                        }
+                        size_t j = i;
+                        u64 n = 0;
+                        while (j < keys.size() && keys[j].second <= BIG &&
+                               n + keys[j].second <= BIG)
+                            n += keys[j++].second;
+                        gather(keys[i].first, keys[j - 1].first + 1, n);
+                        i = j;
+                    }
+                    d++;
+                    continue;
+                }
+                int e = d;                       // the group d..e
+                u64 n = ndeg[d];
+                while (e + 1 <= reached && ndeg[e + 1] <= BIG &&
+                       n + ndeg[e + 1] <= BIG)
+                    n += ndeg[++e];
+                gather(key_floor(d),
+                       e < KEY_MAX_DEGREE ? key_floor(e + 1) : ~0ULL, n);
+                d = e + 1;
+            }
+            std::vector<std::pair<ull, u64>>().swap(v);
         }
         if (fclose(fc) != 0) { perror(path); return 1; }
-        fprintf(stderr, "%" PRIu64 " factors -> %s\n", ncert, path);
+        fprintf(stderr, "%" PRIu64 " factors -> %s%s\n", ncert, path,
+                cert_poly ? " (ordered by factor)" : "");
+    }
+    if (write_probdist) {
+        // 1.1 (Gord): the distribution of the least factor's degree, in the
+        // format of his <r>.probdist files: "d count", a run from degree 2
+        // first giving "0 0" (d = 0 there counts primitive trinomials; none
+        // is known here).  The survivors are floor(r/2) minus the sum, as in
+        // those files.  A run from D1 > 2 writes its own degrees only, so the
+        // files of consecutive runs concatenate into one.
+        snprintf(path, sizeof path, "%s.probdist", prefix);
+        FILE *fp = fopen(path, "w");
+        if (!fp) { perror(path); return 1; }
+        if (d_lo == 2) fprintf(fp, "0 0\n");
+        for (int d = d_lo; d <= reached; d++)
+            fprintf(fp, "%d %" PRIu64 "\n", d, ndeg[d]);
+        if (fclose(fp) != 0) { perror(path); return 1; }
+        fprintf(stderr, "least-degree counts, degrees %d..%d -> %s\n", d_lo,
+                reached, path);
     }
     if (reached < d_hi) return 2;
     // finished: drop the checkpoint so it can't be resumed by mistake later

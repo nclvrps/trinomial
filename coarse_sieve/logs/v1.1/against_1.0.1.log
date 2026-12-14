@@ -1,0 +1,7 @@
+coarse_sieve 1.1 against 1.0.1 (both emulated builds), default (s) order, and --cert-order poly against sort
+r=9689 2-16: cert and survivors identical to 1.0.1 (4327 lines)
+r=9689 2-16: --cert-order poly (COARSE_TEST_CERT_BIG=20000) == sort -k2,2n -k3,3 -k1,1n
+r=44497 2-16: cert and survivors identical to 1.0.1 (19917 lines)
+r=44497 2-16: --cert-order poly (COARSE_TEST_CERT_BIG=20000) == sort -k2,2n -k3,3 -k1,1n
+r=3021377 2-22: cert and survivors identical to 1.0.1 (1391594 lines)
+r=3021377 2-22: --cert-order poly (COARSE_TEST_CERT_BIG=20000) == sort -k2,2n -k3,3 -k1,1n

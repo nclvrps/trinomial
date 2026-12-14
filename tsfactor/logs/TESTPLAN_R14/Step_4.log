@@ -1,0 +1,39 @@
+... tail -F wc.log   (in another window; see below)
+
+
+$ nohup ./tsfactor_cpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --workers 2 --out wc > wc.log 2>&1 &
+  P=$!; sleep 60; kill -INT $P; wait $P; echo $?
+[1] 1560781
+[1]+  Done                       nohup ./tsfactor_cpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --workers 2 --out wc > wc.log 2>&1
+0
+
+$ ls wc*
+wc.log  wc.results.txt  wc_r136279841_s41.ckpt  wc_r136279841_s65.ckpt
+
+$ pgrep -a tsfactor
+    [no output]
+
+
+
+########
+# The command that was run above in another window
+tail: cannot open 'wc.log' for reading: No such file or directory
+tail: 'wc.log' has appeared;  following new file
+tsfactor_cpu 1.5 (round 18, CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to wc.ec.log
+211 survivors from out55.survivors.txt; 2185470 line(s) outside --range
+tuning: m=17 (t_sq 3.284 ms per slot, t_mul 973.9 ms) (3.5 s)
+memory: h-table 292 MB, scratch 227 MB, copies of the h-table 276 MB each (up to 3 at a time)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=17 gcd-mt=1 workers=2
+[interrupt: passed on to the 2 worker(s) still running; each finishes the gcd or block in progress and writes its checkpoint (Ctrl-C again ends them at once)]
+worker 1: error checking: 7 blocks and 2 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 0 gcd(s) certified, 0 not certified
+worker 1: interrupted: 0 found, 0 u; exiting
+worker 2: error checking: 7 blocks and 2 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 0 gcd(s) certified, 0 not certified
+worker 2: interrupted: 0 found, 0 u; exiting
+interrupted (2 workers): 0 found, 0 u
+########

@@ -45,7 +45,9 @@ Some code may have been inspired by:
 // --workers auto (1 here), the fine-DDF hold table freed after use.
 // 1.4 (round 17): Ctrl-C under "| tee" (a closed output, SIGPIPE) and a
 // hangup stop the run as an interrupt does, with its checkpoints.
-#define TSFACTOR_CPU_VERSION "1.4"
+// 1.5 (round 18): a signal to the --workers parent alone (kill -INT PID,
+// e.g. under nohup) reaches the workers; a second SIGINT ends them too.
+#define TSFACTOR_CPU_VERSION "1.5"
 #include "ts_cpu.h"
 
 static int g_cpu_threads = 1;

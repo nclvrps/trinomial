@@ -1,0 +1,239 @@
+$ cd ../../coarse_sieve/src
+
+$ make coarse_sieve gf2_dlog_selftest
+nvcc -O3 -arch=native -Xcompiler -march=native -std=c++17 -I. -Icommon -o coarse_sieve coarse_sieve.cu -Xcompiler -pthread
+make: 'gf2_dlog_selftest' is up to date.o
+
+
+$ ./coarse_sieve --version
+coarse_sieve 1.1
+
+
+$ ./coarse_sieve --selftest | tail -1
+selftest: PASS (0 mismatches)
+
+
+# after cd'ing into tmp directory created by mkdir, ./coarse_sieve is not found there
+$ bash ../tests/probdist_test.sh ./coarse_sieve
+sort: cannot read: a.found.cert: No such file or directory
+FAIL  r=9689: --cert-order poly == sort -k2,2n -k3,3 -k1,1n (0 lines)
+FAIL  r=9689: ... also by polynomials, 50 lines a pass (COARSE_TEST_CERT_BIG=50)
+awk: fatal: cannot open file `a.found.cert' for reading: No such file or directory
+FAIL  r=9689: --probdist == the cert's histogram
+awk: fatal: cannot open file `b.probdist' for reading: No such file or directory
+../tests/probdist_test.sh: line 29: r / 2 -  : arithmetic syntax error: operand expected (error token is "-  ")
+FAIL  --cert-order bogus refused
+probdist_test: FAIL
+
+
+$ bash ../tests/probdist_test.sh $PWD/coarse_sieve
+PASS  r=9689: --cert-order poly == sort -k2,2n -k3,3 -k1,1n (4327 lines)
+PASS  r=9689: ... also by polynomials, 50 lines a pass (COARSE_TEST_CERT_BIG=50)
+PASS  r=9689: --probdist == the cert's histogram
+PASS  r=9689: floor(r/2) - sum = the survivors (517)
+PASS  r=9689: certs of 2-9 and 10-16 concatenate to 2-16's
+PASS  r=9689: their probdists concatenate to 2-16's
+PASS  r=44497: --cert-order poly == sort -k2,2n -k3,3 -k1,1n (19917 lines)
+PASS  r=44497: ... also by polynomials, 50 lines a pass (COARSE_TEST_CERT_BIG=50)
+PASS  r=44497: --probdist == the cert's histogram
+PASS  r=44497: floor(r/2) - sum = the survivors (2331)
+PASS  r=44497: certs of 2-9 and 10-16 concatenate to 2-16's
+PASS  r=44497: their probdists concatenate to 2-16's
+PASS  --cert-order bogus refused
+probdist_test: all PASS
+
+
+
+$ time ./coarse_sieve 999999937 2-40 x --probdist --no-cert --no-survivors
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+checkpointing to x.ckpt (full image) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+d= 2 logs (PH, 0 MB tables, built in 0.0s), 1 chunk: .
+d= 2 done (logs/PH, 1 chunks): 1 classes, 1 heavy progressions, 0.12s
+d= 3 logs (PH, 0 MB tables, built in 0.0s), 1 chunk: .
+d= 3 done (logs/PH, 1 chunks): 2 classes, 2 heavy progressions, 0.07s
+d= 4 logs (tower, classic, round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d= 4 done (logs/tower, 1 chunks): 3 classes, 2 heavy progressions, 0.05s
+d= 5 logs (PH, 0 MB tables, built in 0.0s), 1 chunk: .
+d= 5 done (logs/PH, 1 chunks): 6 classes, 6 heavy progressions, 0.04s
+d= 6 logs (tower, classic, round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d= 6 done (logs/tower, 1 chunks): 9 classes, 6 heavy progressions, 0.04s
+d= 7 logs (PH, 0 MB tables, built in 0.0s), 1 chunk: .
+d= 7 done (logs/PH, 1 chunks): 18 classes, 18 heavy progressions, 0.04s
+d= 8 logs (tower over GF(2^2), round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d= 8 done (logs/tower, 1 chunks): 30 classes, 18 heavy progressions, 0.04s
+d= 9 logs (PH, 0 MB tables, built in 0.0s), 1 chunk: .
+d= 9 done (logs/PH, 1 chunks): 56 classes, 50 heavy progressions, 0.06s
+d=10 logs (tower, classic, round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d=10 done (logs/tower, 1 chunks): 99 classes, 68 heavy progressions, 0.04s
+d=11 logs (PH, 0 MB tables, built in 0.0s), 1 chunk: .
+d=11 done (logs/PH, 1 chunks): 186 classes, 176 heavy progressions, 0.05s
+d=12 logs (tower over GF(2^3), round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d=12 done (logs/tower, 1 chunks): 335 classes, 170 heavy progressions, 0.05s
+d=13 logs (PH, 0 MB tables, built in 0.0s), 1 chunk: .
+d=13 done (logs/PH, 1 chunks): 630 classes, 630 heavy progressions, 0.05s
+d=14 logs (tower, classic, round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d=14 done (logs/tower, 1 chunks): 1161 classes, 876 heavy progressions, 0.05s
+d=15 logs (PH, 1 MB tables, built in 0.0s), 1 chunk: .
+d=15 done (logs/PH, 1 chunks): 2182 classes, 1840 heavy progressions, 0.05s
+d=16 logs (tower over GF(2^4), round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d=16 done (logs/tower, 1 chunks): 4080 classes, 2504 heavy progressions, 0.06s
+d=17 logs (PH, 4 MB tables, built in 0.0s), 1 chunk: .
+d=17 done (logs/PH, 1 chunks): 7710 classes, 7710 heavy progressions, 0.05s
+d=18 logs (tower over GF(2^3), round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d=18 done (logs/tower, 1 chunks): 14532 classes, 8956 heavy progressions, 0.07s
+d=19 logs (PH, 16 MB tables, built in 0.0s), 1 chunk: .
+d=19 done (logs/PH, 1 chunks): 27594 classes, 0 heavy progressions, 0.38s
+d=20 logs (tower over GF(2^5), round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d=20 done (logs/tower, 1 chunks): 52377 classes, 5492 heavy progressions, 0.25s
+d=21 logs (PH, 64 MB tables, built in 0.0s), 1 chunk: .
+d=21 done (logs/PH, 1 chunks): 99858 classes, 1758 heavy progressions, 0.49s
+d=22 logs (tower, classic, round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d=22 done (logs/tower, 1 chunks): 190557 classes, 322 heavy progressions, 0.61s
+d=23 logs (PH, 256 MB tables, built in 0.0s), 1 chunk: .
+d=23 done (logs/PH, 1 chunks): 364722 classes, 108 heavy progressions, 1.33s
+d=24 logs (tower over GF(2^6), round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d=24 done (logs/tower, 1 chunks): 698870 classes, 1254 heavy progressions, 0.37s
+d=25 logs (PH, 1 MB tables, built in 0.0s), 1 chunk: .
+d=25 done (logs/PH, 1 chunks): 1342176 classes, 0 heavy progressions, 2.18s
+d=26 logs (tower, classic, round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d=26 done (logs/tower, 1 chunks): 2580795 classes, 0 heavy progressions, 3.34s
+d=27 logs (PH, 16 MB tables, built in 0.0s), 1 chunk: .
+d=27 done (logs/PH, 1 chunks): 4971008 classes, 38 heavy progressions, 2.34s
+d=28 logs (tower over GF(2^7), round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d=28 done (logs/tower, 1 chunks): 9586395 classes, 42 heavy progressions, 2.35s
+d=29 logs (PH, 8 MB tables, built in 0.0s), 1 chunk: .
+d=29 done (logs/PH, 1 chunks): 18512790 classes, 6 heavy progressions, 1.80s
+d=30 logs (tower over GF(2^5), round-5 loop order, 0 MB tables, built in 0.0s), 1 chunk: .
+d=30 done (logs/tower, 1 chunks): 35790267 classes, 36 heavy progressions, 2.88s, 80.339 ns/class
+d=31 logs (PH, 2048 MB tables, built in 0.4s), 1 chunk: .
+d=31 done (logs/PH, 1 chunks): 69273666 classes, 0 heavy progressions, 3.84s, 55.366 ns/class
+d=32 logs (tower over GF(2^8), round-5 loop order, 1 MB tables, built in 0.0s), 1 chunk: .
+d=32 done (logs/tower, 1 chunks): 134215680 classes, 0 heavy progressions, 3.65s, 27.203 ns/class
+d=33 logs (PH, 256 MB tables, built in 0.0s), 2 chunks: ..
+d=33 done (logs/PH, 2 chunks): 260300986 classes, 0 heavy progressions, 4.01s, 15.416 ns/class
+d=34 logs (tower, classic, round-5 loop order, 2 MB tables, built in 0.0s), 4 chunks: ....
+d=34 done (logs/tower, 4 chunks): 505286415 classes, 0 heavy progressions, 4.04s, 8.004 ns/class
+d=35 logs (PH, 128 MB tables, built in 0.0s), 8 chunks: ........
+d=35 done (logs/PH, 8 chunks): 981706806 classes, 0 heavy progressions, 4.66s, 4.747 ns/class
+d=36 logs (tower over GF(2^9), round-5 loop order, 2 MB tables, built in 0.0s), 16 chunks: ................
+d=36 done (logs/tower, 16 chunks): 1908866960 classes, 10 heavy progressions, 4.59s, 2.405 ns/class
+d=37 logs (PH, 2048 MB tables, built in 0.2s), 32 chunks: ................................
+d=37 done (logs/PH, 32 chunks): 3714566310 classes, 0 heavy progressions, 10.18s, 2.740 ns/class
+d=38 logs (tower, classic, round-5 loop order, 6 MB tables, built in 0.0s), 64 chunks: ................................................................
+d=38 done (logs/tower, 64 chunks): 7233615333 classes, 0 heavy progressions, 6.28s, 0.869 ns/class
+d=39 logs (PH, 64 MB tables, built in 0.0s), 128 chunks: ................................................................
+d=39 done (logs/PH, 128 chunks): 14096302710 classes, 4 heavy progressions, 17.37s, 1.232 ns/class
+  [tune d=40 on GPU 0, 132032826 classes, 2.6s: GF(2^10) r5-order 0.502 ns/class, GF(2^10) r9-order 0.503 ns/class, GF(2^10) grouped 0.602 ns/class, GF(2^5) r5-order 0.519 ns/class, GF(2^5) r9-order 0.522 ns/class, GF(2^5) grouped 0.620 ns/class, classic r5-order 0.599 ns/class, classic r9-order 0.600 ns/class, classic grouped 0.647 ns/class -> GF(2^10) r5-order]
+d=40 logs (tower over GF(2^10), round-5 loop order, 8 MB tables, built in 2.6s), 256 chunks: ................................................................
+d=40 done (logs/tower, 256 chunks): 27487764474 classes, 0 heavy progressions, 16.90s, 0.615 ns/class
+total sieve time: 99.36s
+21978857 survivors (no factor of degree <= 40) [survivors file suppressed via --no-survivors]
+least-degree counts, degrees 2..40 -> x.probdist
+
+real    1m40.529s
+user    0m6.384s
+sys     0m4.345s
+
+
+$ cmp x.probdist <your earlier 999999937.probdist> && echo same
+same
+
+
+
+$ time ./coarse_sieve 74207281 2-30 s --no-survivors
+...
+total sieve time: 4.98s
+2164180 survivors (no factor of degree <= 30) [survivors file suppressed via --no-survivors]
+34939460 factors -> s.found.cert
+
+real    0m10.351s
+user    0m4.842s
+sys     0m1.153s
+
+
+$ time ./coarse_sieve 74207281 2-30 p --no-survivors --cert-order poly
+...
+total sieve time: 4.84s
+2164180 survivors (no factor of degree <= 30) [survivors file suppressed via --no-survivors]
+34939460 factors -> p.found.cert (ordered by factor)
+
+real    0m12.745s
+user    0m6.982s
+sys     0m1.499s
+
+
+$ LC_ALL=C sort -t' ' -k2,2n -k3,3 -k1,1n s.found.cert | cmp - p.found.cert && echo same
+same
+
+
+$ xz -T0 -k s.found.cert p.found.cert; ls -l s.found.cert* p.found.cert*
+-rw-r--r-- 1 banyan banyan 512679332 Dec 13 19:01 p.found.cert
+-rw-r--r-- 1 banyan banyan  41793116 Dec 13 19:01 p.found.cert.xz
+-rw-r--r-- 1 banyan banyan 512679332 Dec 13 18:58 s.found.cert
+-rw-r--r-- 1 banyan banyan  89735360 Dec 13 18:58 s.found.cert.xz
+
+$ mv [ps].found.cert.xz /tmp
+
+$ xz -9 -k s.found.cert
+$ xz -9 -k p.found.cert
+$ ls -l s.found.cert* p.found.cert*
+-rw-r--r-- 1 banyan banyan 512679332 Dec 13 19:01 p.found.cert
+-rw-r--r-- 1 banyan banyan  39796792 Dec 13 19:01 p.found.cert.xz
+-rw-r--r-- 1 banyan banyan 512679332 Dec 13 18:58 s.found.cert
+-rw-r--r-- 1 banyan banyan  90040524 Dec 13 18:58 s.found.cert.xz
+
+
+
+
+
+# The maximum r that can be processed on an 8 GB video card seems to be between r = 1.65 Gi and 1.70 Gi
+
+
+# --no-checkpoint suppresses creation of large checkpoint file if it becomes necessary to interrupt
+
+$ p=1699999997; time ./coarse_sieve $p 2-40 $p --probdist --no-cert --no-survivor --no-checkpoint
+s --no-checkpoint
+SL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+d= 2 logs (PH, 0 MB tables, built in 0.0s), 1 chunk: .
+d= 2 done (logs/PH, 1 chunks): 1 classes, 1 heavy progressions, 0.16s
+d=3: no discrete-log engine fits in 0.00 GB of free VRAM; stopping after degree 2
+^C
+real    0m5.011s
+user    0m0.610s
+sys     0m4.140s
+
+
+
+$ p=1649999987; time ./coarse_sieve $p 2-40 $p --probdist --no-cert --no-survivor --no-checkpoint
+...
+total sieve time: 135.42s
+36262066 survivors (no factor of degree <= 40) [survivors file suppressed via --no-survivors]
+least-degree counts, degrees 2..40 -> 1649999987.probdist
+
+real    2m17.278s
+user    0m7.759s
+sys     0m7.005s
+
+
+
+$ p=1599999983; time ./coarse_sieve $p 2-40 $p --probdist --no-cert --no-survivor --no-checkpoint
+...
+total sieve time: 131.60s
+35164582 survivors (no factor of degree <= 40) [survivors file suppressed via --no-survivors]
+least-degree counts, degrees 2..40 -> 1599999983.probdist
+
+real    2m13.355s
+user    0m7.709s
+sys     0m6.681s
+
+
+
+$ p=1499999957; time ./coarse_sieve $p 2-40 $p --probdist --no-cert --no-survivor --no-checkpoint
+...
+total sieve time: 122.85s
+32963822 survivors (no factor of degree <= 40) [survivors file suppressed via --no-survivors]
+least-degree counts, degrees 2..40 -> 1499999957.probdist
+
+real    2m4.515s
+user    0m7.413s
+sys     0m6.444s

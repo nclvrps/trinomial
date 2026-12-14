@@ -7,7 +7,9 @@
 #   its turns, --device lists and the memory check; round 16: --workers
 #   auto, the memory budget, the "(s = ...)" tag of -v); lines of any
 #   length (round 14); round 17: Ctrl-C when the output is a pipe ("2>&1 |
-#   tee log", whose tee dies first), and a reader that leaves ("| head").
+#   tee log", whose tee dies first), and a reader that leaves ("| head");
+#   round 18: a signal to the --workers parent alone (nohup), and a second
+#   SIGINT to workers that do not stop.
 #   See parse_sline and ts_main in ts_core.h.
 #
 #   ./ts_lines.sh TSFACTOR        (tsfactor_cpu or tsfactor_gpu)
@@ -274,21 +276,58 @@ rc=$(cat $W/hd.rc 2>/dev/null)
 note "-v | head -3: \"output closed (SIGPIPE)\", the workers stop with their checkpoints, status 0; the rerun == reference"
 # a hangup (the terminal closed) stops the run as an interrupt does; under
 # nohup it stays ignored and the run finishes
-"$T" $C2 --workers 2 --out $W/hu > /dev/null 2> $W/hu.err & P=$!
-sleep $dly; kill -HUP $P 2>/dev/null; wait $P; rc=$?
-nck=$(ls $W/hu_r${R2}_s* 2>/dev/null | wc -l)
-"$T" $C2 --workers 2 --out $W/hu > /dev/null 2> $W/hu2.err
-[ $rc = 0 ] && cmp -s <(sort -n $W/hu.results.txt) <(sort -n $W/ir_ref.results.txt) &&
-  [ -z "$(ls $W/hu_r${R2}_s* 2>/dev/null)" ] || bad "SIGHUP: status $rc, or the results differ"
 nohup "$T" $C2 --workers 2 --out $W/nh > /dev/null 2> $W/nh.err & P=$!
 sleep $dly; kill -HUP $P 2>/dev/null; wait $P; rc=$?
 [ $rc = 0 ] && grep -q "^done (2 workers)" $W/nh.err &&
   cmp -s <(sort -n $W/nh.results.txt) <(sort -n $W/ir_ref.results.txt) || bad "SIGHUP under nohup: status $rc, $(tail -1 $W/nh.err)"
-if grep -q "^interrupted (2 workers)" $W/hu.err; then
-  note "SIGHUP: stopped as by an interrupt ($nck checkpoint files), the rerun == reference; under nohup it finished"
-else
-  note "SIGHUP: finished before the hangup (a fast machine); under nohup it finished"
+note "under nohup a hangup is ignored: the run finishes"
+# round 18: a signal to the --workers parent alone ("kill -INT PID", as for a
+# run under nohup: Gord's R13 step 5).  The workers stall after 2 blocks until
+# told to stop (--test-stall-after-blocks), so they stop only if the parent
+# passes it on.  Round 17's parent did not once it had handed out every
+# survivor; the watchdog (15 s here) then ended the run with status 3.
+# A suite started under nohup has SIGHUP ignored, and so has every run it
+# starts (the programs then keep it ignored, as they should): no HUP case.
+sigs="INT TERM HUP"; hupnote=", SIGHUP"
+m=$(awk '/^SigIgn:/ {print $2}' /proc/$$/status 2>/dev/null)
+if [ -n "$m" ] && [ $(( 0x$m & 1 )) = 1 ]; then
+  sigs="INT TERM"; hupnote=" (SIGHUP not tried: this suite runs with it ignored, e.g. under nohup)"
 fi
+for sg in $sigs; do
+  nh=""; [ $sg = INT ] && nh=nohup      # Gord's case: nohup, then kill -INT
+  $nh "$T" $C2 --workers 2 --test-stall-after-blocks 2 --watchdog-mins 0.25 --out $W/pa > /dev/null 2> $W/pa.err & P=$!
+  sleep 1; kill -$sg $P; wait $P; rc=$?
+  ni=$(grep -c "^worker [12]: interrupted" $W/pa.err)
+  nck=$(ls $W/pa_r${R2}_s*.ckpt 2>/dev/null | wc -l)
+  lk=$([ -e $W/pa.lock ] && echo ", .lock left")
+  "$T" $C2 --workers 2 --out $W/pa > /dev/null 2> $W/pa2.err
+  [ $rc = 0 ] && [ $ni = 2 ] && [ -z "$lk" ] && grep -q "^interrupted (2 workers)" $W/pa.err &&
+    grep -q "^\[interrupt: passed on to the 2 worker" $W/pa.err &&
+    cmp -s <(sort -n $W/pa.results.txt) <(sort -n $W/ir_ref.results.txt) &&
+    [ -z "$(ls $W/pa_r${R2}_s* 2>/dev/null)" ] || bad "SIG$sg to the --workers parent alone${nh:+ (under nohup)}: status $rc, $ni worker(s) interrupted$lk"
+  rm -f $W/pa.results.txt
+done
+note "SIGINT (under nohup), SIGTERM$hupnote to the parent alone: passed on, both stalled workers stop with their checkpoints ($nck .ckpt), status 0; the rerun == reference"
+# ... and a second SIGINT ends workers that do not stop (deaf to it, like a
+# stuck GPU: --test-hang-after-blocks), removes the lock file, status 130;
+# round 17's parent exited alone and left them running
+"$T" $C2 --workers 2 --test-hang-after-blocks 2 --watchdog-mins 0.25 --out $W/pb > /dev/null 2> $W/pb.err & P=$!
+sleep 2; K=$(ps -o pid= --ppid $P | tr '\n' ' ')
+kill -INT $P; sleep 0.5; kill -INT $P; wait $P; rc=$?
+sleep 0.3; left=0
+for k in $K; do      # still running (a zombie whose init does not reap is not)
+  st=$(ps -o stat= -p $k 2>/dev/null); [ -n "$st" ] && [ "${st#Z}" = "$st" ] && left=$((left + 1))
+done
+for k in $K; do kill -KILL $k 2>/dev/null; done      # leftovers of a failure
+[ $rc = 130 ] && [ $left = 0 ] && [ -n "$K" ] && [ ! -e $W/pb.lock ] ||
+  bad "two SIGINTs to the parent of hung workers: status $rc, $left worker(s) left$([ -e $W/pb.lock ] && echo ', .lock left')"
+"$T" $C2 --workers 2 --out $W/pb > /dev/null 2> $W/pb2.err
+cmp -s <(sort -n $W/pb.results.txt) <(sort -n $W/ir_ref.results.txt) || bad "two SIGINTs to the parent: the rerun differs"
+# one process: the same second SIGINT removes the lock file too
+"$T" $C2 --test-hang-after-blocks 2 --watchdog-mins 0.25 --out $W/pc > /dev/null 2> $W/pc.err & P=$!
+sleep 2; kill -INT $P; sleep 0.3; kill -INT $P; wait $P; rc=$?
+[ $rc = 130 ] && [ ! -e $W/pc.lock ] || bad "two SIGINTs to one process: status $rc$([ -e $W/pc.lock ] && echo ', .lock left')"
+note "a second SIGINT: the parent ends its hung workers at once, status 130, no .lock left (one process: no .lock left either); the rerun == reference"
 
 # bad lines are refused
 printf '17\n19 foo\n' > $W/bad.txt

@@ -1,4 +1,4 @@
-# tsfactor_gpu / tsfactor_cpu / factor_ec — tsfactor round 17
+# tsfactor_gpu / tsfactor_cpu / factor_ec — tsfactor round 18
 
 Everything needed to continue this work — in the same conversation or a new
 one — and everything Gord needs to try it. This is the `tsfactor/`
@@ -6,7 +6,43 @@ directory of github.com/nclvrps/mersenne_trinomial (formerly shipped as the
 tsfactor devkit). A new conversation needs the repository (clone it) and
 these docs; nothing else.
 
-## Round 17 (this round): Ctrl-C under a pipe, 4 workers when they fit, versions 1.4
+## Round 18 (this round): a stop sent to the parent reaches its workers; versions 1.5
+
+* **`kill -INT <pid>` to the parent of a background run** (Gord's R13 step
+  5, under nohup) did nothing.
+  * Once every survivor was handed out (211 fit in the socket at once), the
+    parent waited for its workers in a blocking waitpid that never passed
+    a signal on. A second SIGINT ended the parent alone, leaving the
+    workers running and the .lock behind.
+  * Ctrl-C worked only because the terminal signals every process.
+  * tsfactor_cpu `--workers` was affected the same way.
+  * Now the parent passes SIGINT, SIGTERM or a hangup on to its workers at
+    once and says so. A second SIGINT ends them and removes the lock file.
+* **ts_lines** covers both:
+  * signals to the parent alone, with stalled workers;
+  * a second SIGINT, with workers that do not stop (`--test-hang-after-blocks`).
+  * Run under nohup, the suite skips the SIGHUP case and says why.
+* **quickstart.md §4:** how to stop a background run, and Gord's `s 2 p5`
+  line for skipping a survivor.
+* **coarse_sieve 1.1** (`../coarse_sieve/docs/coarse_sieve_handoff.md` §11):
+  * `--probdist` writes the least-degree counts;
+  * `--cert-order poly` writes the cert by factor, which compresses better.
+* **`--workers auto` keeps the block size its 1 GB rule used.** On an 8 GB
+  card that is 4 workers at m = 34 instead of 42 (Gord's R13: 4 at m = 42,
+  leaving ~729 MB by the budget); `--workers 4` keeps m = 42.
+* **Analysis** (`../docs/research/REPORT_round18.md`):
+  * the exact no-factor shares to k = 28 (24 as fractions);
+  * C = 1.7805 ± 0.0002, so not 16/9;
+  * r ≡ ±3 (mod 8) has the same small-factor statistics;
+  * R = C·e^γ ≈ 3.17 is the expected number of primitive trinomials per
+    exponent.
+* **Docs:**
+  * what to run: `docs/TESTPLAN_R14.md`;
+  * details: `docs/tsfactor_handoff.md`, section "Round 18";
+  * Gord's R13 results: `logs/TESTPLAN_R13/`;
+  * the research reports: `../docs/research/`.
+
+## Round 17: Ctrl-C under a pipe, 4 workers when they fit, versions 1.4
 
 * **Ctrl-C with `2>&1 | tee log`** (Gord's R12 tee.log): the shell's SIGINT
   reaches tee too, which dies first, and the next line written raised
@@ -357,6 +393,6 @@ host logic. It cannot show a data race and it cannot time a GPU.
 
 ## Where to pick up
 
-The end of Round 17 in `tsfactor_handoff.md` ("NOT VERIFIED", "NOT DONE /
-IDEAS"). First: Gord's TESTPLAN_R13 results (Ctrl-C under `| tee` on his
-card, with and without `tee -i`; the auto line on his card; a hangup).
+The end of Round 18 in `tsfactor_handoff.md` ("NOT VERIFIED", "NOT DONE /
+IDEAS"). First: Gord's TESTPLAN_R14 results (nohup and `kill -INT` to the
+parent on his card; a second SIGINT; coarse_sieve 1.1's options).

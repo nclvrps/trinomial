@@ -1,11 +1,11 @@
 # tsfactor: synthesis of factor.cpp + trinomial_scan — handoff document
 
-The complete record of tsfactor, rounds 1–17 (newest at the end).  This
+The complete record of tsfactor, rounds 1–18 (newest at the end).  This
 file is the durable cross-session reference; update it every round.  Parts
 A–E are round 1's design and are kept as written; later rounds say where
 they changed things.
 
-Pipeline (as of round 17; was coarse_sieve_wide → tsfactor → factor.cpp):
+Pipeline (as of round 18; was coarse_sieve_wide → tsfactor → factor.cpp):
 
     coarse_sieve (GPU)            every factor of degree <= 55
         -> out55.survivors.txt    one s per line (~3% of the s)
@@ -3021,3 +3021,166 @@ NOT DONE / IDEAS
   - After its last gcd a worker waits for the turn even when it only needs
     CanZass and the result line (from round 15).
 
+## Round 18 (a stop sent to the parent reaches its workers; auto keeps its 1 GB; coarse_sieve 1.1; 1.5)
+
+From Gord's TESTPLAN_R13 logs and NOTES (`logs/TESTPLAN_R13/`) and his
+message of 2026-12-11.  Versions: tsfactor_cpu / tsfactor_gpu 1.5
+(TS_ROUND 18); coarse_sieve 1.1.
+
+WHAT GORD'S RUNS OF ROUND 17 SHOWED  (RTX 2070 SUPER 8 GB, 12 threads, WSL2)
+  - Step 1: versions 1.4, both selftests PASS.  Step 2: every suite PASS.
+  - Step 3, Ctrl-C under "| tee" and "| tee -i": each of the four workers
+    wrote its .ckpt and .ckps ("interrupted (4 workers)" in the tee -i
+    log), and the rerun resumed all four ("4 survivor(s) of the lists have
+    checkpoints and go first").
+  - Step 4: "workers: 4 (automatic; ...)", where round 17 meant 3 on his
+    card: the tuning chose m = 42 this time, and the budget line said 4
+    workers "leave ~729 MB" (see change 2).  Ctrl-C: each of the 4 workers
+    interrupted, "interrupted (4 workers): 7 found, 0 u".
+  - Step 5: closing the terminal stopped a plain run with its checkpoints
+    and nothing left running; under nohup the run went on, as it should.
+    But "kill -INT <parent>" did nothing for minutes, and a second one
+    ended the parent alone ("second interrupt: exiting now"): the four
+    workers kept running and writing to the log and the results file until
+    each was sent SIGINT itself, and wn.lock remained.
+  - Step 6: check-ntl 1.04 as proposed (Gord applied it); "Read 37103640
+    trinomials" on Brent's i74207281 file; the malformed example is an
+    error.
+
+CHANGES
+  1. A signal to the --workers parent reaches the workers (ts_core.h).
+     - Why step 5 happened: the parent hands out survivors through a
+       SOCK_SEQPACKET socket; 211 fit in its buffer at once, so it had
+       handed out all of them within a second and was waiting for its
+       workers in a blocking waitpid().  waitpid() returned EINTR on the
+       signal, and the loop went straight back to waiting: g_stop was set
+       but nobody passed it on.  Before that point (more survivors than
+       the buffer holds) the dispatch loop did pass it on.  Ctrl-C at a
+       terminal worked only because the terminal signals every process of
+       the job.  The second SIGINT's _exit(130) left the workers (they
+       ignore their parent's death) and the lock file.  tsfactor_cpu
+       --workers shares the code and had the same fault.
+     - Now the parent waits in 250 ms steps (reap(false) and nanosleep,
+       which a signal ends early), and the first time it sees a stop
+       (its own SIGINT, SIGTERM, SIGHUP or SIGPIPE; a worker that stopped
+       for one, status 5; a fatal worker exit) it sends SIGTERM to every
+       live worker, once, and says "[interrupt: passed on to the N
+       worker(s) still running; each finishes the gcd or block in progress
+       and writes its checkpoint (Ctrl-C again ends them at once)]".  The
+       dispatch's send() has a 250 ms SO_SNDTIMEO, so a full socket cannot
+       hold up a stop either.
+     - A second SIGINT in the parent sends SIGKILL to the live workers
+       (g_kids[], kept for the signal handler; reaped pids zeroed) and
+       unlinks the lock file (its path kept in a static buffer), then
+       _exit(130).  One process alone: the lock file is removed too.  The
+       last checkpoints written stand.
+     - Workers that get the terminal's SIGINT themselves as well (Ctrl-C)
+       behave as before; the parent's SIGTERM on top changes nothing.
+  2. --workers auto keeps the m that its 1 GB rule used.
+     - Round 17's rule admitted a 3rd or 4th worker where they leave 1 GB
+       free, and fit() may lower m (within 5% of the tuned cost per
+       degree) to get there.  The run then took the largest m that fitted
+       with 256 MB kept free, i.e. went back to the tuned m: on Gord's card
+       4 workers at m = 42, which leave ~729 MB by the budget.  Round 17
+       had meant 3 there.
+     - Now, when auto has more than 2 workers per GPU, the m of the budget
+       line is fitted with the same 1 GB.  On his card: 4 workers at m = 34
+       (budget ~1250 MB free), ~2.7% slower per degree than m = 42, still
+       well ahead of 3 workers (R12: 4 were 10% faster).  The note says so:
+       "note: m=34 instead of 42 (~2.7% slower per degree), so that 4
+       workers leave 1 GB of the GPU's memory free (--workers N: the
+       largest m that fits)".  "--workers 4" keeps m = 42.
+     - Checked in the emulation at r = 3021377 with EMUL_FREE_MB near the
+       edge: "note: m=14 instead of 16 (~2.0% slower per degree), so that 3
+       workers leave 1 GB ...", leave ~1027 MB.  Not in the suite: at its
+       small r an m step frees kilobytes, and the emulated tuning's m
+       varies between runs.
+     - The help text and quickstart say so ("On an 8 GB card that is three"
+       was wrong: it was four, at m = 42).
+  3. Tests (ts_lines.sh):
+     - SIGINT (under nohup), SIGTERM and SIGHUP sent to the --workers parent
+       alone, the workers stalled after 2 blocks until told to stop
+       (--test-stall-after-blocks): status 0, both workers "interrupted",
+       the pass-on line, no lock, the rerun equal to the reference.  Round
+       17's weak SIGHUP test (the workers had simply finished) is gone.
+     - A second SIGINT to a parent whose workers ignore stops
+       (--test-hang-after-blocks N, new: a stall that g_stop does not end,
+       like a stuck GPU): status 130, no worker left (zombies, which the
+       sandbox's PID 1 never reaps, count as gone), no lock; the rerun equal
+       to the reference.  One process: status 130, no lock.
+     - A suite started under nohup has SIGHUP ignored everywhere (and the
+       programs keep it ignored, as they should): ts_lines then skips the
+       SIGHUP case and says why (SigIgn in /proc/$$/status).
+     - On round 17's binary the new tests fail as Gord's step 5 did: the
+       watchdog's status 3 with no worker interrupted.
+  4. quickstart.md §4: stopping a background or nohup run with "kill -INT
+     <pid>" (the parent: $!), and Gord's "s 2 p5" line for skipping a
+     survivor (p5 = x^2 + 1 = (x + 1)^2 divides no trinomial, so check-ntl
+     stops at it; remove such lines before checking or handing on a file).
+  5. Versions 1.5; checkpoints unchanged (round-17 files resume).
+
+COARSE_SIEVE 1.1 (coarse_sieve.cu; its handoff, §11)
+  - --probdist writes <prefix>.probdist ("0 0" first from degree 2, then "d
+    count"), Gord's format; with --no-cert --no-survivors it is the only
+    output (his r = 999999937 to degree 40: 7.5 GB of cert otherwise).
+  - --cert-order poly: the cert sorted by degree, polynomial, s (= sort -t' '
+    -k2,2n -k3,3 -k1,1n), which compresses ~45% better with xz.  Gathered
+    at most 2^24 pairs per pass over best[]; degrees with more lines go by
+    their polynomials (counted first; a polynomial of more than 2^24 lines
+    streamed alone), so ~lines/2^24 passes whatever r.  Default stays s
+    order (the regression compares certs byte for byte).
+  - tests/probdist_test.sh: the poly order against sort (also with every
+    degree through the per-polynomial path), the probdist against the
+    histogram, consecutive runs concatenating; all PASS; selftest PASS.
+
+THE SURVIVAL CONSTANT, SETTLED (analysis only; ../../docs/research/REPORT_round18.md)
+  - The exact share S(k) of s with no factor of degree <= k (over a full
+    period; the same for every prime r dividing no 2^d - 1, d <= k), by
+    eliminating the primes of the 2^d - 1 one at a time in the CRT problem
+    of the residue classes: exact fractions to k = 24, floats to 28 (40 s;
+    a C program lists the classes).  k = 9..12: 603860/3309747,
+    10024076/60678695, 18755046196/124209288665,
+    1006611089516/7150906190285.  R(k) = S(k)/S_rand(k): 3.1662 (20),
+    3.1681 (24), 3.1698 (28).  docs/research/exact_shares.py reproduces it.
+  - The same classes reproduce every count of degree <= 24 in all 16
+    probdist files (Gord's ten, his five r = +-3 mod 8, r = 999999937;
+    786 million trinomials).
+  - The data anchored on the exact S(28): R(40) = 3.17116 +- 0.00029 (16
+    exponents), flat to 55 (3.1708 +- 0.0010).  C = e^-gamma R =
+    1.7805 +- 0.0002.  16/9 (R = 3.16635) is 16 standard errors off.
+    Round 16's 1.7784 +- 0.0005 fitted one C from k = 24, where R still
+    rises by 0.1% to k = 40.  Round 17's "exact to d ~ 30 would settle it"
+    was too optimistic: each degree moves R by ~sqrt(6 tau(2^d-1)/d)
+    2^(-d/2), mostly upward (fewer factors of composite degree than random
+    polynomials), so R moved 0.04% between 28 and 40.
+  - r = +-3 (mod 8) (every trinomial reducible by Swan): the same small-factor
+    statistics, as they must be (z = +1.5, +0.6 against the pool at 40, 44).
+  - With Swan's odd parity for r = +-1 (mod 8), the expected number of
+    primitive trinomials with s <= r/2 is R ~ 3.17 per exponent: Brent's
+    empirical "mu ~ 3"; the ten files hold 25 against 31.7 (p = 0.13).
+
+VALIDATION (sandbox: tsfactor_cpu, and tsfactor_gpu as the emulation
+build; logs in logs/round18/)
+  - Every suite PASS on both builds (selftests, ts_regress, ts_ckpt10 both
+    ways, ts_lines, ts_ckps both ways); ts_lines also run under nohup (the
+    SIGHUP case skipped, as it says).
+  - Round 17's binary fails the new tests as in Gord's step 5.
+  - coarse_sieve 1.1: probdist_test.sh all PASS, --selftest PASS, the s
+    order byte-identical to 1.0.1's; the poly order at r = 3021377, 2-22,
+    equal to sort's.
+  - nvcc 13.5 compiles tsfactor_gpu.cu and coarse_sieve.cu for sm_75.
+
+NOT VERIFIED
+  - On a real GPU: kill -INT to the parent under nohup (TESTPLAN_R14 step
+    3); auto's m = 34 on Gord's card; coarse_sieve 1.1's options (step 5).
+
+NOT DONE / IDEAS
+  - A probdist-only coarse_sieve (one byte per s, several exponents per pass
+    sharing the Zech logs): ~8x the statistics per GPU-hour.
+  - Exact shares to k ~ 34 on a GPU (the classes are coarse_sieve's; a
+    2^d-bit bitmap per degree).
+  - Why trinomials have fewer factors of composite degree than random
+    polynomials: the cyclotomic numbers of the large-index subgroups of
+    GF(2^d)*.
+  - From round 17: storing y = x^(2^k) in the .ckps; a worker's last
+    CanZass waiting for the GPU turn.

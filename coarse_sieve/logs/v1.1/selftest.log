@@ -1,0 +1,6 @@
+$ ./src/build_emul/coarse_sieve --selftest
+  [d=30 tower logs,    0 MB tables: 512 checked, 0 wrong; batched: 1948 classes (3 loop orders) and 1893 (4 fills), ok; pairs: 511, ok; over GF(2^5), 0.03s]
+  [cubic tower for d=30 over GF(2^10): T3 of 1024 logs (0 MB) by PH in 0.0s, verified]
+  [d=30 cubic logs,    0 MB tables: 512 checked, 0 wrong; batched: 1948 classes (3 loop orders) and 1893 (4 fills), ok; pairs: 511, ok; over GF(2^10), 0.05s]
+selftest: r=136279841 degrees 2..20 s<=999999 (GPU vs in-process CPU reference), engines: automatic
+selftest: PASS (0 mismatches)
