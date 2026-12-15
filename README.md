@@ -2,8 +2,9 @@
 
 This repository contains programs
 that test trinomials x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 (with prime *r*) over GF(2) for polynomial factors and irreducibility.
+Some are CPU only, others use CUDA on NVIDIA GPUs.
 
-* **coarse_sieve**: for a given *r*, finds all smallest factors of degree *M* or less, globally across all *s*. Currently *M*&nbsp;=&nbsp;55 is feasible.
+* **coarse_sieve**: for a given *r*, finds all smallest factors of degree *D* or less, globally across all *s*. Currently *D*&nbsp;=&nbsp;55 is feasible.
 * **tsfactor_cpu, tsfactor_gpu**: for a given *r* and a list of *s*, exhaustively search for the smallest factor of each trinomial.
 * **irred_cpu, irred_gpu**: for a given *r* and *s*, determine whether the trinomial is irreducible.  If not, the residue is output.
 * **check-ntl, verify_gf2_trinomial.py**: verify that each claimed factor actually does divide its corresponding trinomial. 
