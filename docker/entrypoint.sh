@@ -9,16 +9,18 @@ echo "   irred_cpu, irred_gpu"
 echo "   tsfactor_cpu, tsfactor_gpu"
 echo ""
 echo ""
-echo "Your machine has micro-architecture: " $(/app/microarch)
-echo "This container was made for:         " $ARCH
+echo "This container is running:              " Ubuntu $UBUNTU
 echo ""
-echo "If they don't match, programs might crash"
+echo "This container was made for:            " $ARCH
+echo ""
+echo "The current CPU has micro-architecture: " $(/app/microarch)
+echo "The current CUDA environment is:        " $(/app/check_cuda)
 echo ""
 echo ""
-echo "To add missing Linux packages, first do:"
-echo "  sudo apt update"
-echo "and then do:"
-echo "  sudo apt install <package>"
+echo "Before installing any additional packages, first do this once:"
+echo "    sudo apt update"
+echo "and then you will be able to do:"
+echo "    sudo apt install <package>"
 echo ""
 
 exec "$@"

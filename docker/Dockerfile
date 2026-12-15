@@ -1,13 +1,15 @@
 # syntax=docker/dockerfile:1
-ARG ARCH=znver2
+ARG ARCH=znver5
 ARG UBUNTU=26.04
 
 FROM ubuntu:${UBUNTU}
 
 ARG ARCH
+ARG UBUNTU
 
 ENV DEBIAN_FRONTEND=noninteractive \
-    ARCH=${ARCH}
+    ARCH=${ARCH} \
+    UBUNTU=${UBUNTU}
 
 RUN apt-get update && \
     apt-get upgrade -y && \
@@ -21,6 +23,7 @@ RUN echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu && \
 WORKDIR /app
 
 COPY --chmod=755 microarch /app
+COPY --chmod=755 check_cuda /app
 COPY --chmod=644 unmerged_results.txt /app
 COPY --chmod=644 out55.survivors.txt /app
 COPY --chmod=755 entrypoint.sh /app
