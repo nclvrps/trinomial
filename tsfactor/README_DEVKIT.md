@@ -2,7 +2,7 @@
 
 Everything needed to continue this work — in the same conversation or a new
 one — and everything Gord needs to try it. This is the `tsfactor/`
-directory of github.com/nclvrps/mersenne_trinomial (formerly shipped as the
+directory of github.com/nclvrps/trinomial (formerly shipped as the
 tsfactor devkit). A new conversation needs the repository (clone it) and
 these docs; nothing else.
 

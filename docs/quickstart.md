@@ -28,7 +28,7 @@ gf2x, NTL, and GMP libraries from source,
 as well as patches that are needed to permit proper tuning of gf2x version 1.3.99.
 This has only been tested on Ubuntu 26.04
 
-    git clone https://github.com/nclvrps/mersenne_trinomial
+    git clone https://github.com/nclvrps/trinomial
     cd mersenne_trinomial/tsfactor/tsfactor
     make                          # tsfactor_cpu; tsfactor_gpu if nvcc is found
     ./tsfactor_cpu --selftest | tail -1     # SELFTEST: all PASS

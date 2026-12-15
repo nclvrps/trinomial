@@ -1580,7 +1580,7 @@ OPEN QUESTIONS / NEXT STEPS
 
 Written in the error-checking conversation (its round 6), from Gord's
 message with the TESTPLAN_R5 logs, the news below, the public repository
-(github.com/nclvrps/mersenne_trinomial) and four requests.
+(github.com/nclvrps/trinomial) and four requests.
 
 THE PRIMITIVE TRINOMIAL
   x^136279841 + x^12338357 + 1 is PRIMITIVE.  tsfactor found no factor

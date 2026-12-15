@@ -2,7 +2,7 @@
 
 ***********************************************************
 Version 1.0 of forked version (2026):
-    https://github.com/nclvrps/mersenne_trinomial irred subdirectory
+    https://github.com/nclvrps/trinomial irred subdirectory
 
 This version includes Gerbicz-style error checking,
 and includes checkpointing and resuming from checkpoint after interruption.
@@ -28,7 +28,7 @@ x^r + x^s + 1, given as two command-line arguments r and s.
 Note: r must be prime, s and (r-s) must both be >= 128.
 
 Sieving can be done instead with the factor_ec and tsfactor programs
-in the https://github.com/nclvrps/mersenne_trinomial tsfactor subdirectory
+in the https://github.com/nclvrps/trinomial tsfactor subdirectory
 
 For very large r where those programs have not found
 any polynomial factor for a trinomial with some value of s
@@ -314,7 +314,7 @@ Comments on different versions:
       - slice-by-8 CRC for the polynomial data
       - --threads N: each squaring split between N threads (OpenMP)
       - --nt: optional streaming stores in the SIMD interleave
-      - github location moved to nclvrps/mersenne_trinomial (irred/)
+      - github location moved to nclvrps/trinomial (irred/)
 
     Forked version 0.22 (2026-11-25):
       - checkpoints of format version 1 (0.20) are no longer read
@@ -381,11 +381,11 @@ single-threaded.)  The GPU build: make gpu (see the Makefile), i.e.
 /* Release versions, strings; the two builds may diverge.  1.0 (2026-11-30)
    is 0.24 plus --version: the first release. */
 #ifdef IRRED_GPU
-#define IRRED_VERSION "1.0"
+#define IRRED_VERSION "1.01"
 #else
-#define IRRED_VERSION "1.0"
+#define IRRED_VERSION "1.01"
 #endif
-#define IRRED_DATE    "20261130"
+#define IRRED_DATE    "20261214"
 
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
 #define HAVE_X86_SIMD 1
@@ -2323,7 +2323,7 @@ int main(int argc, char *argv[])
 #undef NEED_VALUE
     }
 
-  printf("This is irred (forked github.com/nclvrps/mersenne_trinomial/ version %s, %s%s)\n",
+  printf("This is irred (forked github.com/nclvrps/trinomial/ version %s, %s%s)\n",
          IRRED_VERSION, IRRED_DATE,
 #ifdef IRRED_GPU
          use_gpu ? ", GPU build" : ", GPU build running on the CPU"

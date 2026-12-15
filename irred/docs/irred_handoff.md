@@ -1,7 +1,7 @@
 # irred — handoff (complete record, Rounds 1–6)
 
 Fork of R. P. Brent's `irred` 3.15 (2003), now in
-`github.com/nclvrps/mersenne_trinomial`, subdirectory `irred/`.
+`github.com/nclvrps/trinomial`, subdirectory `irred/`.
 The program tests one trinomial x^r + x^s + 1 over GF(2) by computing
 x^(2^r) mod (x^r + x^sodd + 1) with r squarings. The trinomial is
 irreducible iff the result is x. Here sodd is whichever of s, r−s is odd;
