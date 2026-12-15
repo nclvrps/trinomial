@@ -1,6 +1,6 @@
 ## Overview ##
 
-This repository contains programs
+This repository contains vibe-coded programs
 that test trinomials x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 (with prime *r*) over GF(2) for polynomial factors and irreducibility.
 Some are CPU only, others use CUDA on NVIDIA GPUs.
 
