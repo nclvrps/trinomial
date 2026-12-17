@@ -11,7 +11,9 @@ sudo apt install build-essential
 sudo apt install m4
 
 # To install:
-sudo apt install libgf2x-dev
+############# DO NOT ACTUALLY DO THIS, see below
+# sudo apt install libgf2x-dev
+############# DO NOT ACTUALLY DO THAT, see below
 
 
 #######
