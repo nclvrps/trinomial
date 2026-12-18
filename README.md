@@ -70,8 +70,7 @@ Several of these programs link to the NTL and gf2x libraries.
 For performance reasons it is crucial to compile the NTL and especially gf2x libraries yourself.
 Simply installing the package libgf2x-dev for Ubuntu results in a severe slowdown, by orders of magnitude.
 
-The **libmisc** subdirectory contains tips for compiling the NTL, gf2x, and GMP libraries
-and some small patches to enable tuning gf2x properly.
+The **libmisc** subdirectory contains tips for compiling the NTL, gf2x, and GMP libraries.
 These tips are specific to Ubuntu 26.04, but may be helpful for other Linux distributions.
 
 ## Background ##
